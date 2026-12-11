@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Invoice INV-{{ sale.receipt_number }} | {{ store.business_name }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto ss-card p-4" style="max-width: 780px;">
+  <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-4">
+    <div>
+      <h1 class="h3 fw-bold mb-1">TAX INVOICE</h1>
+      <div class="small text-secondary">Invoice No: <strong>INV-{{ sale.receipt_number }}</strong></div>
+      <div class="small text-secondary">Date Issued: {{ sale.created_at|date:"Y-m-d H:i" }}</div>
+      <div class="small text-secondary">eTIMS Control No: <code>{{ sale.etims_control_number }}</code></div>
+    </div>
+    <div class="text-end">
+      <h2 class="h5 fw-bold mb-0">{{ store.business_name }}</h2>
+      <div class="small text-secondary">{{ store.address }}</div>
+      <div class="small text-secondary">{{ store.phone }} | {{ store.email }}</div>
+      <div class="small fw-semibold">KRA PIN: {{ store.kra_pin|default:"P000000000X" }}</div>
+    </div>
+  </div>
+
+  <div class="row mb-4 small">
+    <div class="col-sm-6">
+      <div class="text-secondary text-uppercase fw-semibold mb-1">Bill To</div>
+      <div class="fw-semibold">{% if sale.customer %}{{ sale.customer.name }}{% else %}Walk-in Customer{% endif %}</div>
+      {% if sale.customer.phone %}<div>Phone: {{ sale.customer.phone }}</div>{% endif %}
+      {% if sale.customer.email %}<div>Email: {{ sale.customer.email }}</div>{% endif %}
+    </div>
+    <div class="col-sm-6 text-sm-end">
+      <div class="text-secondary text-uppercase fw-semibold mb-1">Payment Status</div>
+      <div><span class="badge {% if sale.status == 'completed' %}bg-success{% else %}bg-warning text-dark{% endif %}">{% if sale.status == 'completed' %}PAID IN FULL{% else %}BALANCE DUE{% endif %}</span></div>
+      <div class="mt-1">Method: <strong class="text-uppercase">{{ sale.payment_method }}</strong></div>
+      <div>Ref: <strong>{{ mpesa_receipt|default:sale.payment_reference|default:sale.receipt_number }}</strong></div>
+      <div>Served By: {{ sale.user.username }}</div>
+    </div>
+  </div>
+
+  <table class="table table-bordered align-middle">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Item Description</th>
+        <th class="text-end">Qty</th>
+        <th class="text-end">Unit Price ({{ store.currency }})</th>
+        <th class="text-end">Line Total ({{ store.currency }})</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in sale.items.all %}
+      <tr>
+        <td>{{ forloop.counter }}</td>
+        <td>{{ item.product.name }} <small class="text-secondary">({{ item.product.sku }})</small></td>
+        <td class="text-end">{{ item.quantity }}</td>
+        <td class="text-end">{{ item.unit_price|floatformat:2 }}</td>
+        <td class="text-end">{{ item.line_total|floatformat:2 }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="row justify-content-end">
+    <div class="col-md-5 small">
+      <div class="d-flex justify-content-between py-1"><span>Subtotal</span><span>{{ store.currency }} {{ sale.subtotal|floatformat:2 }}</span></div>
+      {% if sale.discount > 0 %}
+        <div class="d-flex justify-content-between py-1"><span>Discount</span><span>- {{ store.currency }} {{ sale.discount|floatformat:2 }}</span></div>
+      {% endif %}
+      {% if sale.shipping_fee > 0 %}
+        <div class="d-flex justify-content-between py-1"><span>Shipping / Delivery Fee</span><span>{{ store.currency }} {{ sale.shipping_fee|floatformat:2 }}</span></div>
+      {% endif %}
+      <div class="d-flex justify-content-between py-1"><span>VAT ({{ sale.tax_rate|floatformat:0 }}% incl.)</span><span>{{ store.currency }} {{ sale.tax_amount|floatformat:2 }}</span></div>
+      <div class="d-flex justify-content-between fs-5 fw-bold border-top pt-2 mt-1">
+        <span>Total Amount</span>
+        <span>{{ store.currency }} {{ sale.total|floatformat:2 }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="border-top mt-4 pt-3 small text-secondary d-flex justify-content-between align-items-center">
+    <div>
+      <div>{{ store.refund_contact }}</div>
+      <div>{{ store.receipt_footer }}</div>
+    </div>
+    <button class="btn btn-primary btn-sm no-print" onclick="window.print()">Print / Save PDF</button>
+  </div>
+</div>
+{% endblock %}

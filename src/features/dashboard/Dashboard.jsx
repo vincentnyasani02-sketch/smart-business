@@ -18,14 +18,23 @@ import {
   CTableRow,
 } from '@coreui/react'
 import { CChartBar, CChartDoughnut, CChartLine } from '@coreui/react-chartjs'
+import CIcon from '@coreui/icons-react'
+import { cilCart, cilDollar, cilLayers, cilWarning } from '@coreui/icons'
 import api, { getApiError } from '../../services/api'
 
-const MetricCard = ({ title, value, subtitle, color = 'primary' }) => (
-  <CCard className={`mb-4 border-top border-top-3 border-${color}`}>
-    <CCardBody>
-      <div className="text-body-secondary small text-uppercase">{title}</div>
-      <div className="fs-4 fw-bold mt-1">{value}</div>
-      {subtitle && <div className="small text-body-secondary mt-1">{subtitle}</div>}
+const MetricCard = ({ title, value, subtitle, color = 'primary', icon }) => (
+  <CCard className={`mb-4 border-top border-top-3 border-${color} ss-kpi-card`}>
+    <CCardBody className="d-flex justify-content-between align-items-start">
+      <div>
+        <div className="text-body-secondary small text-uppercase fw-semibold">{title}</div>
+        <div className="fs-4 fw-bold mt-1">{value}</div>
+        {subtitle && <div className="small text-body-secondary mt-1">{subtitle}</div>}
+      </div>
+      {icon && (
+        <div className={`p-2 rounded bg-${color} bg-opacity-10 text-${color}`}>
+          <CIcon icon={icon} size="lg" />
+        </div>
+      )}
     </CCardBody>
   </CCard>
 )
@@ -34,24 +43,30 @@ const Dashboard = () => {
   const [data, setData] = useState(null)
   const [charts, setCharts] = useState(null)
   const [bi, setBi] = useState(null)
+  const [shops, setShops] = useState([])
+  const [shopFilter, setShopFilter] = useState('')
   const [revenuePeriod, setRevenuePeriod] = useState('daily')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    setLoading(true)
+    const params = shopFilter ? { shop: shopFilter } : {}
     Promise.all([
-      api.get('/reports/dashboard/'),
+      api.get('/reports/dashboard/', { params }),
       api.get('/reports/sales-chart/'),
       api.get('/reports/business-intelligence/'),
+      api.get('/accounts/shops/'),
     ])
-      .then(([dashRes, chartRes, biRes]) => {
+      .then(([dashRes, chartRes, biRes, shopRes]) => {
         setData(dashRes.data)
         setCharts(chartRes.data)
         setBi(biRes.data)
+        setShops(Array.isArray(shopRes.data) ? shopRes.data : shopRes.data.results || [])
       })
       .catch((err) => setError(getApiError(err)))
       .finally(() => setLoading(false))
-  }, [])
+  }, [shopFilter])
 
   if (loading) return <div className="text-center py-5"><CSpinner color="primary" /></div>
 
@@ -64,7 +79,22 @@ const Dashboard = () => {
 
   return (
     <>
-      <h2 className="mb-4">Dashboard</h2>
+      <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <h2 className="mb-0">Dashboard</h2>
+        {shops.length > 0 && (
+          <select
+            className="form-select"
+            style={{ maxWidth: 260 }}
+            value={shopFilter}
+            onChange={(e) => setShopFilter(e.target.value)}
+          >
+            <option value="">All Shops (Consolidated)</option>
+            {shops.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        )}
+      </div>
       {error && <CAlert color="warning">{error}</CAlert>}
 
       {data && (
@@ -76,6 +106,7 @@ const Dashboard = () => {
                 value={`KES ${Number(data.today_revenue ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
                 subtitle={`${data.today_transactions ?? 0} sales today`}
                 color="success"
+                icon={cilDollar}
               />
             </CCol>
             <CCol sm={6} xl={3}>
@@ -84,6 +115,7 @@ const Dashboard = () => {
                 value={`KES ${Number(data.inventory_value ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
                 subtitle={`${data.total_products ?? 0} active products`}
                 color="primary"
+                icon={cilLayers}
               />
             </CCol>
             <CCol sm={6} xl={3}>
@@ -92,17 +124,79 @@ const Dashboard = () => {
                 value={data.total_transactions ?? 0}
                 subtitle={`Gross Profit: KES ${Number(data.gross_profit ?? 0).toLocaleString()}`}
                 color="info"
+                icon={cilCart}
               />
             </CCol>
             <CCol sm={6} xl={3}>
               <MetricCard
-                title="Alerts"
+                title="Alerts &amp; Compliance"
                 value={`${data.low_stock_count ?? 0} Low Stock`}
-                subtitle={`${data.pending_payments ?? 0} pending M-Pesa`}
+                subtitle={`${data.incoming_orders_count ?? 0} incoming POs · ${data.expiring_documents_count ?? 0} expiring docs`}
                 color="warning"
+                icon={cilWarning}
               />
             </CCol>
           </CRow>
+
+          <CRow className="mb-2">
+            <CCol sm={6} xl={4}>
+              <MetricCard
+                title="Total Expenses"
+                value={`KES ${Number(data.total_expenses ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
+                color="danger"
+              />
+            </CCol>
+            <CCol sm={6} xl={4}>
+              <MetricCard
+                title="Net Profit"
+                value={`KES ${Number(data.net_profit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
+                subtitle="Gross Profit minus Shop Expenses"
+                color="success"
+              />
+            </CCol>
+            <CCol sm={6} xl={4}>
+              <MetricCard
+                title="Pending M-Pesa"
+                value={data.pending_payments ?? 0}
+                subtitle="Awaiting Daraja confirmation"
+                color="info"
+              />
+            </CCol>
+          </CRow>
+
+          {(data.shops_summary || []).length > 0 && (
+            <CCard className="mb-4">
+              <CCardHeader className="fw-semibold">Shops Performance Overview</CCardHeader>
+              <CCardBody>
+                <CTable small hover responsive align="middle">
+                  <CTableHead>
+                    <CTableRow>
+                      <CTableHeaderCell>Shop</CTableHeaderCell>
+                      <CTableHeaderCell>Manager</CTableHeaderCell>
+                      <CTableHeaderCell>Sales</CTableHeaderCell>
+                      <CTableHeaderCell>Revenue (KES)</CTableHeaderCell>
+                      <CTableHeaderCell>Expenses (KES)</CTableHeaderCell>
+                      <CTableHeaderCell>Net (KES)</CTableHeaderCell>
+                    </CTableRow>
+                  </CTableHead>
+                  <CTableBody>
+                    {data.shops_summary.map((sh) => (
+                      <CTableRow key={sh.id}>
+                        <CTableDataCell className="fw-semibold">{sh.name}</CTableDataCell>
+                        <CTableDataCell>{sh.manager}</CTableDataCell>
+                        <CTableDataCell>{sh.sales_count}</CTableDataCell>
+                        <CTableDataCell>{Number(sh.revenue).toFixed(2)}</CTableDataCell>
+                        <CTableDataCell>{Number(sh.expenses).toFixed(2)}</CTableDataCell>
+                        <CTableDataCell className={Number(sh.net) >= 0 ? 'text-success fw-semibold' : 'text-danger fw-semibold'}>
+                          {Number(sh.net).toFixed(2)}
+                        </CTableDataCell>
+                      </CTableRow>
+                    ))}
+                  </CTableBody>
+                </CTable>
+              </CCardBody>
+            </CCard>
+          )}
 
           <CRow className="g-4 mb-4">
             <CCol lg={8}>

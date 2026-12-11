@@ -11,18 +11,25 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import StoreSettings
-from accounts.permissions import is_admin_user
-from inventory.models import Product
+from accounts.models import Expense, Shop, ShopDocument, StoreSettings
+from accounts.permissions import IsAdminRole, IsOwnerOrManager, get_user_role, get_user_shop_id, is_admin_user
+from inventory.models import Product, PurchaseOrder
 from payments.models import MpesaPayment
 from sales.models import Sale, SaleItem
 
 
-def _scoped_sales(user, status_filter='completed'):
+def _scoped_sales(user, status_filter='completed', shop_id=None):
     qs = Sale.objects.all()
     if status_filter:
         qs = qs.filter(status=status_filter)
-    if not is_admin_user(user):
+    role = get_user_role(user)
+    if role == 'ADMIN':
+        if shop_id:
+            qs = qs.filter(shop_id=shop_id)
+    elif role == 'MANAGER':
+        mgr_shop = get_user_shop_id(user)
+        qs = qs.filter(shop_id=mgr_shop) if mgr_shop else qs.filter(user=user)
+    else:
         qs = qs.filter(user=user)
     return qs
 
@@ -32,7 +39,8 @@ class DashboardReportView(APIView):
 
     def get(self, request):
         today = timezone.localdate()
-        sales = _scoped_sales(request.user, 'completed')
+        shop_id = request.query_params.get('shop')
+        sales = _scoped_sales(request.user, 'completed', shop_id=shop_id)
         today_sales = sales.filter(created_at__date=today)
         today_revenue = today_sales.aggregate(total=Sum('total'))['total'] or Decimal('0.00')
         total_revenue = sales.aggregate(total=Sum('total'))['total'] or Decimal('0.00')
@@ -70,6 +78,41 @@ class DashboardReportView(APIView):
             for item in sale.items.all()
         )
 
+        expense_qs = Expense.objects.all()
+        po_qs = PurchaseOrder.objects.filter(status__in=[PurchaseOrder.Status.DRAFT, PurchaseOrder.Status.ORDERED])
+        doc_qs = ShopDocument.objects.filter(expiry_date__isnull=False, expiry_date__lte=today + timedelta(days=30))
+        if not is_admin_user(request.user):
+            mgr_shop = get_user_shop_id(request.user)
+            if mgr_shop:
+                expense_qs = expense_qs.filter(shop_id=mgr_shop)
+                po_qs = po_qs.filter(shop_id=mgr_shop)
+                doc_qs = doc_qs.filter(shop_id=mgr_shop)
+        elif shop_id:
+            expense_qs = expense_qs.filter(shop_id=shop_id)
+            po_qs = po_qs.filter(shop_id=shop_id)
+            doc_qs = doc_qs.filter(shop_id=shop_id)
+
+        total_expenses = expense_qs.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+        net_profit = Decimal(str(gross_profit)) - total_expenses
+
+        shops_summary = []
+        if is_admin_user(request.user):
+            for sh in Shop.objects.filter(is_active=True).select_related('manager'):
+                sh_sales = Sale.objects.filter(status='completed', shop=sh)
+                sh_rev = sh_sales.aggregate(total=Sum('total'))['total'] or Decimal('0.00')
+                sh_exp = Expense.objects.filter(shop=sh).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+                shops_summary.append({
+                    'id': sh.id,
+                    'name': sh.name,
+                    'code': sh.code,
+                    'location': sh.location,
+                    'manager': sh.manager.username if sh.manager else 'Unassigned',
+                    'sales_count': sh_sales.count(),
+                    'revenue': sh_rev,
+                    'expenses': sh_exp,
+                    'net': sh_rev - sh_exp,
+                })
+
         return Response({
             'total_products': total_products,
             'inventory_value': inventory_agg['cost_value'] or Decimal('0.00'),
@@ -81,6 +124,11 @@ class DashboardReportView(APIView):
             'total_transactions': sales.count(),
             'transaction_count': today_sales.count(),
             'gross_profit': gross_profit,
+            'total_expenses': total_expenses,
+            'net_profit': net_profit,
+            'incoming_orders_count': po_qs.count(),
+            'expiring_documents_count': doc_qs.count(),
+            'shops_summary': shops_summary,
             'low_stock_count': low_stock_qs.count(),
             'low_stock_products': low_stock_products,
             'pending_payments': pending_payments_qs.count(),
@@ -382,27 +430,61 @@ class BusinessIntelligenceView(APIView):
 
 
 class CashierPerformanceView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsOwnerOrManager]
 
     def get(self, request):
-        sales = _scoped_sales(request.user, 'completed')
-        rows = (
-            sales.values('user_id', 'user__username')
-            .annotate(
+        from django.contrib.auth import get_user_model
+        from django.db.models import Q
+        from accounts.permissions import get_user_role
+
+        User = get_user_model()
+        today = timezone.localdate()
+        date_from = request.query_params.get('date_from')
+        date_to = request.query_params.get('date_to')
+        shop_id = request.query_params.get('shop')
+
+        sales_qs = Sale.objects.filter(status=Sale.Status.COMPLETED)
+        if date_from:
+            sales_qs = sales_qs.filter(created_at__date__gte=date_from)
+        if date_to:
+            sales_qs = sales_qs.filter(created_at__date__lte=date_to)
+
+        workers = User.objects.select_related('profile', 'profile__shop').filter(is_active=True).order_by('username')
+        if not is_admin_user(request.user):
+            mgr_shop = get_user_shop_id(request.user)
+            workers = workers.filter(profile__shop_id=mgr_shop) if mgr_shop else workers.filter(id=request.user.id)
+        elif shop_id:
+            workers = workers.filter(profile__shop_id=shop_id)
+        data = []
+        for worker in workers:
+            w_sales = sales_qs.filter(user=worker)
+            agg = w_sales.aggregate(
                 sales_count=Count('id'),
                 total_revenue=Sum('total'),
+                cash_total=Sum('total', filter=Q(payment_method='cash')),
+                mpesa_total=Sum('total', filter=Q(payment_method='mpesa')),
+                card_total=Sum('total', filter=Q(payment_method='card')),
+                bank_total=Sum('total', filter=Q(payment_method='bank_transfer')),
+                today_count=Count('id', filter=Q(created_at__date=today)),
+                today_rev=Sum('total', filter=Q(created_at__date=today)),
             )
-            .order_by('-total_revenue')
-        )
-        data = []
-        for r in rows:
-            count = r['sales_count'] or 0
-            rev = r['total_revenue'] or Decimal('0.00')
+            count = agg['sales_count'] or 0
+            rev = agg['total_revenue'] or Decimal('0.00')
+            full_name = f'{worker.first_name} {worker.last_name}'.strip() or worker.username
             data.append({
-                'user_id': r['user_id'],
-                'username': r['user__username'],
+                'user_id': worker.id,
+                'username': worker.username,
+                'full_name': full_name,
+                'role': get_user_role(worker),
                 'sales_count': count,
                 'total_revenue': rev,
                 'average_sale': round(rev / count, 2) if count else Decimal('0.00'),
+                'cash_total': agg['cash_total'] or Decimal('0.00'),
+                'mpesa_total': agg['mpesa_total'] or Decimal('0.00'),
+                'card_total': agg['card_total'] or Decimal('0.00'),
+                'bank_total': agg['bank_total'] or Decimal('0.00'),
+                'today_sales_count': agg['today_count'] or 0,
+                'today_revenue': agg['today_rev'] or Decimal('0.00'),
             })
+        data.sort(key=lambda item: float(item['total_revenue']), reverse=True)
         return Response(data)

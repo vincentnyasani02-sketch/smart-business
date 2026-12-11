@@ -39,7 +39,10 @@ const PointOfSale = () => {
   const [selectedCustomer, setSelectedCustomer] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('mpesa')
   const [phone, setPhone] = useState('')
+  const [paymentRef, setPaymentRef] = useState('')
+  const [cashTendered, setCashTendered] = useState('')
   const [discount, setDiscount] = useState(0)
+  const [shippingFee, setShippingFee] = useState(0)
 
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -163,7 +166,8 @@ const PointOfSale = () => {
 
   const subtotal = cart.reduce((sum, item) => sum + Number(item.selling_price) * item.quantity, 0)
   const numericDiscount = Math.max(0, Math.min(subtotal, Number(discount) || 0))
-  const total = Math.max(0, subtotal - numericDiscount)
+  const numericShipping = Math.max(0, Number(shippingFee) || 0)
+  const total = Math.max(0, subtotal - numericDiscount + numericShipping)
 
   const checkPaymentStatus = useCallback(
     async (txId, saleId) => {
@@ -243,6 +247,8 @@ const PointOfSale = () => {
           items: cart.map((item) => ({ product: item.id, quantity: item.quantity })),
           payment_method: paymentMethod,
           discount: numericDiscount.toFixed(2),
+          shipping_fee: numericShipping.toFixed(2),
+          payment_reference: paymentRef.trim(),
         }
         if (selectedCustomer) payload.customer = Number(selectedCustomer)
         const saleResponse = await api.post('/sales/', payload)
@@ -509,26 +515,59 @@ const PointOfSale = () => {
               </CTable>
 
               <CRow className="g-2">
-                <CCol sm={6}>
+                <CCol sm={4}>
                   <CFormLabel>Payment Method</CFormLabel>
                   <CFormSelect value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} disabled={!!pendingSale}>
                     <option value="mpesa">M-Pesa (STK Push)</option>
                     <option value="cash">Cash</option>
+                    <option value="card">Card</option>
+                    <option value="bank_transfer">Bank Transfer</option>
                   </CFormSelect>
                 </CCol>
-                <CCol sm={6}>
+                <CCol sm={4}>
                   <CFormLabel>Discount (KES)</CFormLabel>
                   <CFormInput type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} disabled={!!pendingSale} />
                 </CCol>
+                <CCol sm={4}>
+                  <CFormLabel>Shipping / Fee</CFormLabel>
+                  <CFormInput type="number" min="0" value={shippingFee} onChange={(e) => setShippingFee(e.target.value)} disabled={!!pendingSale} />
+                </CCol>
               </CRow>
 
-              {paymentMethod === 'mpesa' && (
+              {paymentMethod === 'mpesa' ? (
                 <div>
                   <CFormLabel>Customer M-Pesa Phone Number</CFormLabel>
                   <CFormInput
                     placeholder="0712345678 or 254712345678"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
+                  />
+                </div>
+              ) : paymentMethod === 'cash' ? (
+                <div>
+                  <CFormLabel>Cash Tendered (KES)</CFormLabel>
+                  <CFormInput
+                    type="number"
+                    min="0"
+                    placeholder="Enter cash received from customer"
+                    value={cashTendered}
+                    onChange={(e) => setCashTendered(e.target.value)}
+                  />
+                  {Number(cashTendered) > 0 && (
+                    <div className={`small mt-1 fw-semibold ${Number(cashTendered) >= total ? 'text-success' : 'text-danger'}`}>
+                      {Number(cashTendered) >= total
+                        ? `Change Due: KES ${(Number(cashTendered) - total).toFixed(2)}`
+                        : `Short by: KES ${(total - Number(cashTendered)).toFixed(2)}`}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <CFormLabel>Card / Bank Reference Code</CFormLabel>
+                  <CFormInput
+                    placeholder="Enter transaction reference"
+                    value={paymentRef}
+                    onChange={(e) => setPaymentRef(e.target.value)}
                   />
                 </div>
               )}

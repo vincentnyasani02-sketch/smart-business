@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 
 from accounts.models import Notification
 from accounts.notifications import create_notification
-from accounts.permissions import IsAdminRole, is_admin_user, record_audit
+from accounts.permissions import IsAdminRole, get_user_role, get_user_shop_id, is_admin_user, record_audit
 from sales.models import Sale
 from sales.services import finalize_sale_and_deduct_stock
 from .daraja import DarajaClient, DarajaError, map_result_code_to_status, normalize_kenyan_phone
@@ -26,7 +26,15 @@ class MpesaPaymentViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        if not is_admin_user(self.request.user):
+        role = get_user_role(self.request.user)
+        if role == 'ADMIN':
+            if not self.request.user.is_superuser:
+                from django.db.models import Q
+                qs = qs.filter(Q(sale__shop__owner=self.request.user) | Q(sale__shop__isnull=True))
+        elif role == 'MANAGER':
+            shop_id = get_user_shop_id(self.request.user)
+            qs = qs.filter(sale__shop_id=shop_id) if shop_id else qs.filter(sale__user=self.request.user)
+        else:
             qs = qs.filter(sale__user=self.request.user)
 
         params = self.request.query_params

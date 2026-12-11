@@ -62,6 +62,11 @@ class ReportsTests(APITestCase):
         self.assertEqual(float(bi_res.data['cogs']), 90.0)
         self.assertEqual(float(bi_res.data['gross_profit']), 40.0)
 
+        perf_forbidden = self.client.get('/api/reports/cashier-performance/')
+        self.assertEqual(perf_forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        admin = User.objects.create_user(username='rep_admin', password='Password@123', is_staff=True)
+        self.client.force_authenticate(user=admin)
         perf_res = self.client.get('/api/reports/cashier-performance/')
         self.assertEqual(perf_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(perf_res.data), 1)
+        self.assertGreaterEqual(len(perf_res.data), 1)

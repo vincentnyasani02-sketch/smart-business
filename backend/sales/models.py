@@ -23,6 +23,8 @@ class Sale(models.Model):
     class PaymentMethod(models.TextChoices):
         CASH = 'cash', 'Cash'
         MPESA = 'mpesa', 'M-Pesa'
+        CARD = 'card', 'Card'
+        BANK_TRANSFER = 'bank_transfer', 'Bank Transfer'
 
     class Status(models.TextChoices):
         PENDING = 'pending', 'Pending'
@@ -32,11 +34,17 @@ class Sale(models.Model):
     receipt_number = models.CharField(max_length=30, unique=True, editable=False)
     client_reference = models.CharField(max_length=64, unique=True, null=True, blank=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='sales')
+    shop = models.ForeignKey('accounts.Shop', on_delete=models.SET_NULL, null=True, blank=True, related_name='sales')
     customer = models.ForeignKey(Customer, on_delete=models.SET_NULL, related_name='sales', null=True, blank=True)
-    payment_method = models.CharField(max_length=10, choices=PaymentMethod.choices, default=PaymentMethod.CASH)
+    payment_method = models.CharField(max_length=20, choices=PaymentMethod.choices, default=PaymentMethod.CASH)
+    payment_reference = models.CharField(max_length=100, blank=True)
+    etims_control_number = models.CharField(max_length=64, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.COMPLETED)
     subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
     discount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+    shipping_fee = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0.00'))
+    tax_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
     total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
     stock_deducted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -47,6 +55,8 @@ class Sale(models.Model):
     def save(self, *args, **kwargs):
         if not self.receipt_number:
             self.receipt_number = f'ST-{uuid.uuid4().hex[:10].upper()}'
+        if not self.etims_control_number:
+            self.etims_control_number = f'ETIMS-{self.receipt_number}'
         super().save(*args, **kwargs)
 
 

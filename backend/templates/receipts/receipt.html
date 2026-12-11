@@ -1,26 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Receipt {{ sale.receipt_number }} | {{ store.business_name }}{% endblock %}
+{% block title %}Tax Receipt {{ sale.receipt_number }} | {{ store.business_name }}{% endblock %}
 
 {% block content %}
-<div class="mx-auto ss-card p-4" style="max-width: 520px;">
+<div class="mx-auto ss-card p-4" style="max-width: 540px;">
   <div class="text-center mb-3">
     <h2 class="h4 fw-bold mb-0">{{ store.business_name }}</h2>
     <div class="small text-secondary">{{ store.tagline }}</div>
-    <div class="small text-secondary">{{ store.address }} | {{ store.phone }}</div>
-    {% if store.kra_pin %}
-      <div class="small text-secondary">KRA PIN: {{ store.kra_pin }}</div>
-    {% endif %}
+    <div class="small text-secondary">{{ store.address }} | {{ store.phone }} | {{ store.email }}</div>
+    <div class="small fw-semibold mt-1">KRA PIN: {{ store.kra_pin|default:"P000000000X" }}</div>
   </div>
   <hr />
   <div class="small mb-3">
-    <div class="d-flex justify-content-between"><span>Receipt No:</span><strong>{{ sale.receipt_number }}</strong></div>
-    <div class="d-flex justify-content-between"><span>Date:</span><span>{{ sale.created_at|date:"Y-m-d H:i" }}</span></div>
+    <div class="d-flex justify-content-between"><span>Receipt / Order No:</span><strong>{{ sale.receipt_number }}</strong></div>
+    <div class="d-flex justify-content-between"><span>Date &amp; Time:</span><span>{{ sale.created_at|date:"Y-m-d H:i" }}</span></div>
     <div class="d-flex justify-content-between"><span>Cashier:</span><span>{{ sale.user.username }}</span></div>
-    <div class="d-flex justify-content-between"><span>Customer:</span><span>{% if sale.customer %}{{ sale.customer.name }}{% else %}Walk-in Customer{% endif %}</span></div>
-    <div class="d-flex justify-content-between"><span>Payment:</span><span class="text-uppercase">{{ sale.payment_method }}</span></div>
-    {% if mpesa_receipt %}
-      <div class="d-flex justify-content-between"><span>M-Pesa Receipt:</span><strong>{{ mpesa_receipt }}</strong></div>
-    {% endif %}
+    <div class="d-flex justify-content-between"><span>Customer:</span><span>{% if sale.customer %}{{ sale.customer.name }} ({{ sale.customer.phone }}){% else %}Walk-in Customer{% endif %}</span></div>
   </div>
 
   <table class="table table-sm table-bordered">
@@ -44,15 +38,32 @@
     </tbody>
   </table>
 
-  <div class="d-flex justify-content-between"><span>Subtotal</span><span>{{ store.currency }} {{ sale.subtotal|floatformat:2 }}</span></div>
-  {% if sale.discount > 0 %}
-    <div class="d-flex justify-content-between"><span>Discount</span><span>- {{ store.currency }} {{ sale.discount|floatformat:2 }}</span></div>
-  {% endif %}
+  <div class="small">
+    <div class="d-flex justify-content-between"><span>Subtotal</span><span>{{ store.currency }} {{ sale.subtotal|floatformat:2 }}</span></div>
+    {% if sale.discount > 0 %}
+      <div class="d-flex justify-content-between"><span>Discount</span><span>- {{ store.currency }} {{ sale.discount|floatformat:2 }}</span></div>
+    {% endif %}
+    {% if sale.shipping_fee > 0 %}
+      <div class="d-flex justify-content-between"><span>Shipping / Fee</span><span>{{ store.currency }} {{ sale.shipping_fee|floatformat:2 }}</span></div>
+    {% endif %}
+    <div class="d-flex justify-content-between"><span>VAT ({{ sale.tax_rate|floatformat:0 }}% incl.)</span><span>{{ store.currency }} {{ sale.tax_amount|floatformat:2 }}</span></div>
+  </div>
   <div class="d-flex justify-content-between fs-5 fw-bold border-top pt-2 mt-2">
     <span>Total Paid</span>
     <span>{{ store.currency }} {{ sale.total|floatformat:2 }}</span>
   </div>
-  <div class="text-center small text-secondary mt-3">{{ store.receipt_footer }}</div>
+
+  <div class="small mt-3 p-2 border border-secondary-subtle rounded">
+    <div class="d-flex justify-content-between"><span>Payment Method:</span><strong class="text-uppercase">{{ sale.payment_method }}</strong></div>
+    <div class="d-flex justify-content-between"><span>Transaction / Ref:</span><strong>{{ mpesa_receipt|default:sale.payment_reference|default:"—" }}</strong></div>
+    <div class="d-flex justify-content-between"><span>Status:</span><strong>{% if sale.status == 'completed' %}PAID IN FULL{% else %}BALANCE DUE{% endif %}</strong></div>
+  </div>
+
+  <div class="text-center small mt-3 pt-2 border-top">
+    <div><strong>eTIMS Control No:</strong> <code>{{ sale.etims_control_number }}</code></div>
+    <div class="text-secondary mt-2">{{ store.refund_contact }}</div>
+    <div class="text-secondary mt-1">{{ store.receipt_footer }}</div>
+  </div>
 
   <div class="text-center mt-4 no-print">
     <button class="btn btn-primary btn-sm" onclick="window.print()">Print Receipt</button>
