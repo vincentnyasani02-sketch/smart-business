@@ -76,3 +76,15 @@ class SalesWorkflowTests(APITestCase):
         verify = self.client.get(f"/api/sales/verify/{r1.data['receipt_number']}/")
         self.assertEqual(verify.status_code, status.HTTP_200_OK)
         self.assertTrue(verify.data['valid'])
+        self.assertEqual(len(verify.data['items']), 1)
+
+        self.cashier.profile.role = 'GOODS_RECEIVER'
+        self.cashier.profile.save(update_fields=['role'])
+        ret = self.client.post(
+            f"/api/sales/{r1.data['id']}/return-items/",
+            {'items': [{'product': self.product.id, 'quantity': 1}], 'note': 'QR verified return'},
+            format='json',
+        )
+        self.assertEqual(ret.status_code, status.HTTP_200_OK)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock_quantity, 9)

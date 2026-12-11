@@ -25,10 +25,12 @@ import {
   CTableRow,
 } from '@coreui/react'
 import api, { getApiError } from '../../services/api'
+import QrReturnVerifyModal from '../../shared/QrReturnVerifyModal'
 
 const StockMovements = () => {
   const user = useSelector((state) => state.user)
   const isAdmin = user?.role === 'ADMIN' || user?.is_staff
+  const canReturn = isAdmin || user?.role === 'MANAGER' || user?.role === 'GOODS_RECEIVER'
 
   const [movements, setMovements] = useState([])
   const [products, setProducts] = useState([])
@@ -38,6 +40,7 @@ const StockMovements = () => {
   const [notice, setNotice] = useState('')
 
   const [adjOpen, setAdjOpen] = useState(false)
+  const [qrOpen, setQrOpen] = useState(false)
   const [adjForm, setAdjForm] = useState({ product: '', movement_type: 'adjustment', quantity: 0, note: '' })
 
   const loadData = useCallback(async () => {
@@ -80,9 +83,12 @@ const StockMovements = () => {
 
   return (
     <>
-      <div className="d-flex justify-content-between align-items-center mb-4">
+      <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <h2 className="mb-0">Stock Movements</h2>
-        {isAdmin && <CButton color="primary" onClick={() => setAdjOpen(true)}>+ Record Adjustment / Return</CButton>}
+        <div className="d-flex gap-2">
+          {canReturn && <CButton color="info" variant="outline" onClick={() => setQrOpen(true)}>Scan / Verify Return QR</CButton>}
+          {isAdmin && <CButton color="primary" onClick={() => setAdjOpen(true)}>+ Record Adjustment / Return</CButton>}
+        </div>
       </div>
 
       {error && <CAlert color="danger" dismissible onClose={() => setError('')}>{error}</CAlert>}
@@ -174,6 +180,8 @@ const StockMovements = () => {
           </CModalFooter>
         </CForm>
       </CModal>
+
+      <QrReturnVerifyModal visible={qrOpen} onClose={() => setQrOpen(false)} onSuccess={loadData} />
     </>
   )
 }
