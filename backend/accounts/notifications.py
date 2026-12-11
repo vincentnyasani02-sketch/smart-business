@@ -1,7 +1,10 @@
 import os
 import requests
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.mail import send_mail
 
-from .models import Notification, StoreSettings
+from .models import Notification, StoreSettings, UserProfile
 
 
 def send_whatsapp_message(to_phone: str, text: str) -> str:
@@ -33,11 +36,35 @@ def send_whatsapp_message(to_phone: str, text: str) -> str:
         return 'failed'
 
 
+def send_low_stock_admin_email(title: str, message: str):
+    User = get_user_model()
+    recipients = set(
+        User.objects.filter(is_active=True, profile__role=UserProfile.Role.ADMIN)
+        .exclude(email='')
+        .values_list('email', flat=True)
+    )
+    store = StoreSettings.get_solo()
+    if store.email:
+        recipients.add(store.email)
+    if not recipients:
+        return
+    send_mail(
+        subject=f'[SmartStock Alert] {title}',
+        message=f'{message}\n\nPlease log in to SmartStock POS to restock this item.',
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=list(recipients),
+        fail_silently=True,
+    )
+
+
 def create_notification(category: str, title: str, message: str, recipient=None, notify_whatsapp: bool = False):
     wa_status = 'not_sent'
     if notify_whatsapp:
         store = StoreSettings.get_solo()
         wa_status = send_whatsapp_message(store.phone, f'{title}: {message}')
+
+    if category == Notification.Category.LOW_STOCK:
+        send_low_stock_admin_email(title, message)
 
     return Notification.objects.create(
         recipient=recipient,

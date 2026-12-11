@@ -5,6 +5,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from .views import (
     AuditLogViewSet,
     ChangePasswordView,
+    ExpenseViewSet,
     LoginView,
     LogoutView,
     NotificationViewSet,
@@ -13,6 +14,8 @@ from .views import (
     ProfileView,
     RegisterView,
     ResendLoginOtpView,
+    ShopDocumentViewSet,
+    ShopViewSet,
     StoreSettingsView,
     UserViewSet,
     VerifyLoginOtpView,
@@ -20,6 +23,9 @@ from .views import (
 
 router = DefaultRouter()
 router.register('users', UserViewSet, basename='user')
+router.register('shops', ShopViewSet, basename='shop')
+router.register('expenses', ExpenseViewSet, basename='expense')
+router.register('documents', ShopDocumentViewSet, basename='document')
 router.register('audit-logs', AuditLogViewSet, basename='audit-log')
 router.register('notifications', NotificationViewSet, basename='notification')
 

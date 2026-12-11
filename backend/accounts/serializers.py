@@ -1,8 +1,9 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.utils import timezone
 from rest_framework import serializers
 
-from .models import AuditLog, Notification, StoreSettings, UserProfile
+from .models import AuditLog, Expense, Notification, Shop, ShopDocument, StoreSettings, UserProfile
 from .permissions import get_user_role
 
 User = get_user_model()
@@ -29,10 +30,26 @@ class PasswordResetRequestSerializer(serializers.Serializer):
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
     phone = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    role = serializers.ChoiceField(
+        choices=[
+            (UserProfile.Role.CASHIER, 'Cashier'),
+            (UserProfile.Role.GOODS_RECEIVER, 'Goods Receiver'),
+            (UserProfile.Role.MANAGER, 'Shop Manager'),
+        ],
+        default=UserProfile.Role.CASHIER,
+        write_only=True,
+        required=False,
+    )
+    shop = serializers.PrimaryKeyRelatedField(
+        queryset=Shop.objects.all(),
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'password', 'phone']
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'password', 'phone', 'role', 'shop']
 
     def validate_password(self, value):
         validate_password(value)
@@ -40,17 +57,24 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         phone = validated_data.pop('phone', '')
-        user = User.objects.create_user(**validated_data)
+        role = validated_data.pop('role', UserProfile.Role.CASHIER)
+        shop = validated_data.pop('shop', None)
+        user = User.objects.create_user(is_active=False, **validated_data)
         profile, _ = UserProfile.objects.get_or_create(user=user)
-        profile.role = UserProfile.Role.CASHIER
+        profile.role = role
+        profile.shop = shop
+        profile.approval_status = UserProfile.ApprovalStatus.PENDING
         profile.phone = phone
-        profile.save(update_fields=['role', 'phone'])
+        profile.save(update_fields=['role', 'shop', 'approval_status', 'phone'])
         return user
 
 
 class UserSerializer(serializers.ModelSerializer):
     role = serializers.SerializerMethodField()
+    approval_status = serializers.SerializerMethodField()
     phone = serializers.SerializerMethodField()
+    shop = serializers.SerializerMethodField()
+    shop_name = serializers.SerializerMethodField()
     two_factor_enabled = serializers.SerializerMethodField()
 
     class Meta:
@@ -64,6 +88,9 @@ class UserSerializer(serializers.ModelSerializer):
             'is_staff',
             'is_active',
             'role',
+            'approval_status',
+            'shop',
+            'shop_name',
             'phone',
             'two_factor_enabled',
             'date_joined',
@@ -72,9 +99,21 @@ class UserSerializer(serializers.ModelSerializer):
     def get_role(self, obj):
         return get_user_role(obj)
 
+    def get_approval_status(self, obj):
+        profile = getattr(obj, 'profile', None)
+        return profile.approval_status if profile else UserProfile.ApprovalStatus.APPROVED
+
     def get_phone(self, obj):
         profile = getattr(obj, 'profile', None)
         return profile.phone if profile else ''
+
+    def get_shop(self, obj):
+        profile = getattr(obj, 'profile', None)
+        return profile.shop_id if profile else None
+
+    def get_shop_name(self, obj):
+        profile = getattr(obj, 'profile', None)
+        return profile.shop.name if (profile and profile.shop) else ''
 
     def get_two_factor_enabled(self, obj):
         profile = getattr(obj, 'profile', None)
@@ -84,6 +123,7 @@ class UserSerializer(serializers.ModelSerializer):
 class UserManageSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, allow_blank=True)
     role = serializers.ChoiceField(choices=UserProfile.Role.choices, default=UserProfile.Role.CASHIER)
+    shop = serializers.PrimaryKeyRelatedField(queryset=Shop.objects.all(), required=False, allow_null=True)
     phone = serializers.CharField(required=False, allow_blank=True, default='')
     two_factor_enabled = serializers.BooleanField(required=False, default=True)
 
@@ -98,6 +138,7 @@ class UserManageSerializer(serializers.ModelSerializer):
             'password',
             'is_active',
             'role',
+            'shop',
             'phone',
             'two_factor_enabled',
             'date_joined',
@@ -111,6 +152,7 @@ class UserManageSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         role = validated_data.pop('role', UserProfile.Role.CASHIER)
+        shop = validated_data.pop('shop', None)
         phone = validated_data.pop('phone', '')
         two_factor_enabled = validated_data.pop('two_factor_enabled', True)
         password = validated_data.pop('password', None)
@@ -123,13 +165,15 @@ class UserManageSerializer(serializers.ModelSerializer):
         )
         profile, _ = UserProfile.objects.get_or_create(user=user)
         profile.role = role
+        profile.shop = shop
         profile.phone = phone
         profile.two_factor_enabled = two_factor_enabled
-        profile.save(update_fields=['role', 'phone', 'two_factor_enabled'])
+        profile.save(update_fields=['role', 'shop', 'phone', 'two_factor_enabled'])
         return user
 
     def update(self, instance, validated_data):
         role = validated_data.pop('role', None)
+        shop = validated_data.pop('shop', serializers.empty)
         phone = validated_data.pop('phone', None)
         two_factor_enabled = validated_data.pop('two_factor_enabled', None)
         password = validated_data.pop('password', None)
@@ -144,6 +188,8 @@ class UserManageSerializer(serializers.ModelSerializer):
         profile, _ = UserProfile.objects.get_or_create(user=instance)
         if role is not None:
             profile.role = role
+        if shop is not serializers.empty:
+            profile.shop = shop
         if phone is not None:
             profile.phone = phone
         if two_factor_enabled is not None:
@@ -153,6 +199,97 @@ class UserManageSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         return UserSerializer(instance).data
+
+
+class ShopSerializer(serializers.ModelSerializer):
+    owner_name = serializers.CharField(source='owner.username', read_only=True, default='')
+    manager_name = serializers.CharField(source='manager.username', read_only=True, default='')
+    staff_count = serializers.IntegerField(source='staff.count', read_only=True)
+
+    class Meta:
+        model = Shop
+        fields = [
+            'id',
+            'name',
+            'code',
+            'location',
+            'phone',
+            'email',
+            'owner',
+            'owner_name',
+            'manager',
+            'manager_name',
+            'staff_count',
+            'is_active',
+            'created_at',
+        ]
+        read_only_fields = ['owner', 'created_at']
+
+
+class ExpenseSerializer(serializers.ModelSerializer):
+    shop_name = serializers.CharField(source='shop.name', read_only=True, default='')
+    recorded_by_name = serializers.CharField(source='recorded_by.username', read_only=True, default='')
+
+    class Meta:
+        model = Expense
+        fields = [
+            'id',
+            'shop',
+            'shop_name',
+            'recorded_by',
+            'recorded_by_name',
+            'category',
+            'title',
+            'amount',
+            'expense_date',
+            'notes',
+            'created_at',
+        ]
+        read_only_fields = ['recorded_by', 'created_at']
+
+
+class ShopDocumentSerializer(serializers.ModelSerializer):
+    shop_name = serializers.CharField(source='shop.name', read_only=True, default='')
+    uploaded_by_name = serializers.CharField(source='uploaded_by.username', read_only=True, default='')
+    days_to_expiry = serializers.SerializerMethodField()
+    expiry_status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ShopDocument
+        fields = [
+            'id',
+            'shop',
+            'shop_name',
+            'uploaded_by',
+            'uploaded_by_name',
+            'doc_type',
+            'title',
+            'reference_number',
+            'file',
+            'issue_date',
+            'expiry_date',
+            'expiry_alert_sent',
+            'days_to_expiry',
+            'expiry_status',
+            'notes',
+            'created_at',
+        ]
+        read_only_fields = ['uploaded_by', 'expiry_alert_sent', 'created_at']
+
+    def get_days_to_expiry(self, obj):
+        if not obj.expiry_date:
+            return None
+        return (obj.expiry_date - timezone.localdate()).days
+
+    def get_expiry_status(self, obj):
+        days = self.get_days_to_expiry(obj)
+        if days is None:
+            return 'no_expiry'
+        if days < 0:
+            return 'expired'
+        if days <= 30:
+            return 'expiring_soon'
+        return 'valid'
 
 
 class StoreSettingsSerializer(serializers.ModelSerializer):
@@ -166,8 +303,11 @@ class StoreSettingsSerializer(serializers.ModelSerializer):
             'email',
             'address',
             'kra_pin',
+            'etims_cu_serial',
+            'vat_rate',
             'currency',
             'low_stock_threshold',
+            'refund_contact',
             'receipt_footer',
             'updated_at',
         ]

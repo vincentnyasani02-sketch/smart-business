@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   CAlert,
   CButton,
@@ -10,20 +10,24 @@ import {
   CForm,
   CFormInput,
   CFormLabel,
+  CFormSelect,
   CRow,
 } from '@coreui/react'
 import api, { getApiError } from '../../services/api'
+import PasswordInput from '../../shared/PasswordInput'
 
 const Register = () => {
-  const navigate = useNavigate()
   const [form, setForm] = useState({
     username: '',
     email: '',
+    phone: '',
+    role: 'CASHIER',
     password: '',
     first_name: '',
     last_name: '',
   })
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
 
   const update = (event) => {
@@ -33,11 +37,24 @@ const Register = () => {
   const handleSubmit = async (event) => {
     event.preventDefault()
     setError('')
+    setNotice('')
     setLoading(true)
 
     try {
-      await api.post('/accounts/register/', form)
-      navigate('/authentication/login')
+      const { data } = await api.post('/accounts/register/', form)
+      setNotice(
+        data.detail ||
+          'Account created! Check your email and wait for administrator verification before signing in.',
+      )
+      setForm({
+        username: '',
+        email: '',
+        phone: '',
+        role: 'CASHIER',
+        password: '',
+        first_name: '',
+        last_name: '',
+      })
     } catch (requestError) {
       setError(getApiError(requestError))
     } finally {
@@ -54,6 +71,7 @@ const Register = () => {
               <CCardBody>
                 <h2 className="h4 text-center mb-4">Create SmartStock account</h2>
                 {error && <CAlert color="danger">{error}</CAlert>}
+                {notice && <CAlert color="success">{notice}</CAlert>}
                 <CForm onSubmit={handleSubmit} className="row gy-3">
                   <CCol xs={12}>
                     <CFormLabel htmlFor="username">Username</CFormLabel>
@@ -71,9 +89,21 @@ const Register = () => {
                     <CFormLabel htmlFor="email">Email</CFormLabel>
                     <CFormInput id="email" name="email" type="email" value={form.email} onChange={update} required />
                   </CCol>
+                  <CCol xs={6}>
+                    <CFormLabel htmlFor="phone">Phone</CFormLabel>
+                    <CFormInput id="phone" name="phone" value={form.phone} onChange={update} />
+                  </CCol>
+                  <CCol xs={6}>
+                    <CFormLabel htmlFor="role">Requested Role</CFormLabel>
+                    <CFormSelect id="role" name="role" value={form.role} onChange={update}>
+                      <option value="CASHIER">Cashier</option>
+                      <option value="GOODS_RECEIVER">Goods Receiver</option>
+                      <option value="MANAGER">Shop Manager</option>
+                    </CFormSelect>
+                  </CCol>
                   <CCol xs={12}>
                     <CFormLabel htmlFor="password">Password</CFormLabel>
-                    <CFormInput id="password" name="password" type="password" value={form.password} onChange={update} required />
+                    <PasswordInput id="password" name="password" value={form.password} onChange={update} required />
                   </CCol>
                   <CCol xs={12}>
                     <CButton color="primary" type="submit" className="w-100" disabled={loading}>

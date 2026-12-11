@@ -13,8 +13,9 @@ import {
   CFormLabel,
   CRow,
 } from '@coreui/react'
-import api, { getApiError } from '../../services/api'
+import api, { clearAuthStorage, getApiError } from '../../services/api'
 import { login } from '../../services/auth'
+import PasswordInput from '../../shared/PasswordInput'
 
 const Login = () => {
   const navigate = useNavigate()
@@ -25,6 +26,7 @@ const Login = () => {
   const [loading, setLoading] = useState(false)
   const [challenge, setChallenge] = useState(null)
   const [otp, setOtp] = useState('')
+  const [otpSentAt, setOtpSentAt] = useState(null)
 
   const completeLogin = async (tokens) => {
     localStorage.setItem('smartstock_access', tokens.access)
@@ -32,13 +34,21 @@ const Login = () => {
     const profileRes = await api.get('/accounts/profile/')
     localStorage.setItem('smartstock_user', JSON.stringify(profileRes.data))
     dispatch({ type: 'set', user: profileRes.data })
-    navigate('/dashboard')
+    const role = profileRes.data?.is_staff ? 'ADMIN' : profileRes.data?.role || 'CASHIER'
+    const target =
+      role === 'ADMIN' || role === 'MANAGER'
+        ? '/dashboard'
+        : role === 'GOODS_RECEIVER'
+          ? '/suppliers'
+          : '/pos'
+    navigate(target, { replace: true })
   }
 
   const handleLogin = async (event) => {
     event.preventDefault()
     setError('')
     setLoading(true)
+    clearAuthStorage()
 
     try {
       const { data } = await login(username, password)
@@ -75,6 +85,7 @@ const Login = () => {
       const { data } = await api.post('/accounts/resend-otp/', { challenge_id: challenge.challenge_id })
       setChallenge(data)
       setOtp('')
+      setOtpSentAt(Date.now())
     } catch (requestError) {
       setError(getApiError(requestError))
     } finally {
@@ -113,9 +124,8 @@ const Login = () => {
                         </CCol>
                         <CCol xs={12}>
                           <CFormLabel htmlFor="password">Password</CFormLabel>
-                          <CFormInput
+                          <PasswordInput
                             id="password"
-                            type="password"
                             value={password}
                             onChange={(event) => setPassword(event.target.value)}
                             placeholder="Enter password"
@@ -141,6 +151,11 @@ const Login = () => {
                           required
                           disabled={loading}
                         />
+                        <p className="text-center text-body-secondary mt-2 mb-0">
+                          {otpSentAt
+                            ? `Enter the code sent to ${challenge.masked_email}. The code is valid for 10 minutes.`
+                            : 'You can request a new code if you didn’t receive the one we sent.'}
+                        </p>
                       </CCol>
                     )}
                     <CCol xs={12} className="pt-2">

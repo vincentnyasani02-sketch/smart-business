@@ -28,6 +28,7 @@ import {
   CTableRow,
 } from '@coreui/react'
 import api, { getApiError } from '../../services/api'
+import PasswordInput from '../../shared/PasswordInput'
 
 const EMPTY_USER = {
   username: '',
@@ -36,6 +37,7 @@ const EMPTY_USER = {
   last_name: '',
   phone: '',
   role: 'CASHIER',
+  shop: '',
   password: '',
   is_active: true,
   two_factor_enabled: true,
@@ -46,6 +48,7 @@ const Users = () => {
   const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.is_staff
 
   const [users, setUsers] = useState([])
+  const [shops, setShops] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -58,8 +61,12 @@ const Users = () => {
   const loadUsers = async () => {
     setLoading(true)
     try {
-      const { data } = await api.get('/accounts/users/')
-      setUsers(Array.isArray(data) ? data : data.results || [])
+      const [userRes, shopRes] = await Promise.all([
+        api.get('/accounts/users/'),
+        api.get('/accounts/shops/'),
+      ])
+      setUsers(Array.isArray(userRes.data) ? userRes.data : userRes.data.results || [])
+      setShops(Array.isArray(shopRes.data) ? shopRes.data : shopRes.data.results || [])
     } catch (err) {
       setError(getApiError(err))
     } finally {
@@ -87,6 +94,7 @@ const Users = () => {
             last_name: u.last_name || '',
             phone: u.phone || '',
             role: u.role || 'CASHIER',
+            shop: u.shop ? String(u.shop) : '',
             password: '',
             is_active: u.is_active,
             two_factor_enabled: u.two_factor_enabled !== false,
@@ -100,7 +108,7 @@ const Users = () => {
     e.preventDefault()
     setError('')
     try {
-      const payload = { ...form }
+      const payload = { ...form, shop: form.shop ? Number(form.shop) : null }
       if (editing && !payload.password) delete payload.password
       if (editing) {
         await api.put(`/accounts/users/${editing.id}/`, payload)
@@ -129,6 +137,30 @@ const Users = () => {
     }
   }
 
+  const handleApprove = async (u) => {
+    setError('')
+    try {
+      await api.post(`/accounts/users/${u.id}/approve/`)
+      setNotice(`Verified & approved user "${u.username}".`)
+      loadUsers()
+    } catch (err) {
+      setError(getApiError(err))
+    }
+  }
+
+  const handleReject = async (u) => {
+    setError('')
+    try {
+      await api.post(`/accounts/users/${u.id}/reject/`)
+      setNotice(`Rejected registration for "${u.username}".`)
+      loadUsers()
+    } catch (err) {
+      setError(getApiError(err))
+    }
+  }
+
+  const pendingUsers = users.filter((u) => u.approval_status === 'PENDING')
+
   return (
     <>
       <div className="d-flex justify-content-between align-items-center mb-4">
@@ -138,6 +170,41 @@ const Users = () => {
 
       {error && <CAlert color="danger" dismissible onClose={() => setError('')}>{error}</CAlert>}
       {notice && <CAlert color="success" dismissible onClose={() => setNotice('')}>{notice}</CAlert>}
+
+      {pendingUsers.length > 0 && (
+        <CCard className="mb-4 border-warning">
+          <CCardHeader className="fw-semibold text-warning">
+            Pending Account Verification Requests ({pendingUsers.length})
+          </CCardHeader>
+          <CCardBody>
+            <CTable small hover responsive align="middle">
+              <CTableHead>
+                <CTableRow>
+                  <CTableHeaderCell>Username</CTableHeaderCell>
+                  <CTableHeaderCell>Email</CTableHeaderCell>
+                  <CTableHeaderCell>Requested Role</CTableHeaderCell>
+                  <CTableHeaderCell className="text-end">Action</CTableHeaderCell>
+                </CTableRow>
+              </CTableHead>
+              <CTableBody>
+                {pendingUsers.map((u) => (
+                  <CTableRow key={u.id}>
+                    <CTableDataCell className="fw-semibold">{u.username}</CTableDataCell>
+                    <CTableDataCell>{u.email || '—'}</CTableDataCell>
+                    <CTableDataCell><CBadge color="info">{u.role}</CBadge></CTableDataCell>
+                    <CTableDataCell className="text-end">
+                      <div className="d-inline-flex gap-1">
+                        <CButton size="sm" color="success" onClick={() => handleApprove(u)}>Verify &amp; Approve</CButton>
+                        <CButton size="sm" color="danger" variant="outline" onClick={() => handleReject(u)}>Reject</CButton>
+                      </div>
+                    </CTableDataCell>
+                  </CTableRow>
+                ))}
+              </CTableBody>
+            </CTable>
+          </CCardBody>
+        </CCard>
+      )}
 
       <CCard>
         <CCardHeader className="fw-semibold">Staff Accounts</CCardHeader>
@@ -150,6 +217,7 @@ const Users = () => {
                   <CTableHeaderCell>Name</CTableHeaderCell>
                   <CTableHeaderCell>Email</CTableHeaderCell>
                   <CTableHeaderCell>Role</CTableHeaderCell>
+                  <CTableHeaderCell>Shop</CTableHeaderCell>
                   <CTableHeaderCell>Status</CTableHeaderCell>
                   <CTableHeaderCell className="text-end">Actions</CTableHeaderCell>
                 </CTableRow>
@@ -161,7 +229,12 @@ const Users = () => {
                     <CTableDataCell>{`${u.first_name || ''} ${u.last_name || ''}`.trim() || '—'}</CTableDataCell>
                     <CTableDataCell>{u.email || '—'}</CTableDataCell>
                     <CTableDataCell><CBadge color={u.role === 'ADMIN' ? 'info' : 'secondary'}>{u.role}</CBadge></CTableDataCell>
-                    <CTableDataCell><CBadge color={u.is_active ? 'success' : 'danger'}>{u.is_active ? 'Active' : 'Disabled'}</CBadge></CTableDataCell>
+                    <CTableDataCell>{u.shop_name || 'All / HQ'}</CTableDataCell>
+                    <CTableDataCell>
+                      <CBadge color={u.approval_status === 'PENDING' ? 'warning' : u.is_active ? 'success' : 'danger'}>
+                        {u.approval_status === 'PENDING' ? 'Pending Verification' : u.is_active ? 'Active' : 'Disabled'}
+                      </CBadge>
+                    </CTableDataCell>
                     <CTableDataCell className="text-end">
                       <div className="d-inline-flex gap-1">
                         <CButton size="sm" color="primary" variant="outline" onClick={() => openModal(u)}>Edit</CButton>
@@ -191,7 +264,16 @@ const Users = () => {
                 <CFormLabel>Role</CFormLabel>
                 <CFormSelect value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
                   <option value="CASHIER">CASHIER</option>
-                  <option value="ADMIN">ADMIN</option>
+                  <option value="GOODS_RECEIVER">GOODS RECEIVER</option>
+                  <option value="MANAGER">SHOP MANAGER</option>
+                  <option value="ADMIN">OWNER / ADMIN</option>
+                </CFormSelect>
+              </CCol>
+              <CCol md={6}>
+                <CFormLabel>Assigned Shop</CFormLabel>
+                <CFormSelect value={form.shop} onChange={(e) => setForm({ ...form, shop: e.target.value })}>
+                  <option value="">All Shops / Head Office</option>
+                  {shops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </CFormSelect>
               </CCol>
               <CCol md={6}>
@@ -212,7 +294,7 @@ const Users = () => {
               </CCol>
               <CCol xs={12}>
                 <CFormLabel>{editing ? 'New Password (leave blank to keep current)' : 'Password'}</CFormLabel>
-                <CFormInput type="password" required={!editing} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                <PasswordInput required={!editing} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
               </CCol>
               <CCol xs={12}>
                 <CFormCheck id="userActive" label="Account Active" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />

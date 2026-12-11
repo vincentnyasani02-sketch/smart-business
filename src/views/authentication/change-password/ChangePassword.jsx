@@ -13,6 +13,7 @@ import {
   CRow,
 } from '@coreui/react'
 import api, { getApiError } from '../../../services/api'
+import PasswordInput from '../../../shared/PasswordInput'
 
 const ChangePassword = () => {
   const { uidb64, token } = useParams()
@@ -59,10 +60,9 @@ const ChangePassword = () => {
                   {!uidb64 && (
                     <div className="mb-3">
                       <CFormLabel htmlFor="old-password">Current password</CFormLabel>
-                      <CFormInput
+                      <PasswordInput
                         id="old-password"
                         name="old_password"
-                        type="password"
                         value={form.old_password}
                         onChange={update}
                         required
@@ -71,10 +71,9 @@ const ChangePassword = () => {
                   )}
                   <div className="mb-3">
                     <CFormLabel htmlFor="new-password">New password</CFormLabel>
-                    <CFormInput
+                    <PasswordInput
                       id="new-password"
                       name="new_password"
-                      type="password"
                       value={form.new_password}
                       onChange={update}
                       required
@@ -82,10 +81,9 @@ const ChangePassword = () => {
                   </div>
                   <div className="mb-4">
                     <CFormLabel htmlFor="confirm-password">Confirm new password</CFormLabel>
-                    <CFormInput
+                    <PasswordInput
                       id="confirm-password"
                       name="confirm_password"
-                      type="password"
                       value={form.confirm_password}
                       onChange={update}
                       required

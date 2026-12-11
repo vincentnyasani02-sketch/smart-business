@@ -14,8 +14,27 @@ def get_user_role(user):
     return UserProfile.Role.ADMIN if user.is_staff else UserProfile.Role.CASHIER
 
 
+def get_user_shop_id(user):
+    if not user or not user.is_authenticated:
+        return None
+    profile = getattr(user, 'profile', None)
+    return profile.shop_id if profile else None
+
+
 def is_admin_user(user):
     return get_user_role(user) == UserProfile.Role.ADMIN
+
+
+def is_manager_or_admin(user):
+    return get_user_role(user) in (UserProfile.Role.ADMIN, UserProfile.Role.MANAGER)
+
+
+def is_goods_receiver_or_above(user):
+    return get_user_role(user) in (
+        UserProfile.Role.ADMIN,
+        UserProfile.Role.MANAGER,
+        UserProfile.Role.GOODS_RECEIVER,
+    )
 
 
 def record_audit(user, action, resource='', details=None, request=None):
@@ -33,14 +52,28 @@ def record_audit(user, action, resource='', details=None, request=None):
 
 
 class IsAdminRole(BasePermission):
-    message = 'Administrator privileges are required for this action.'
+    message = 'Owner / Administrator privileges are required for this action.'
 
     def has_permission(self, request, view):
         return is_admin_user(request.user)
 
 
+class IsOwnerOrManager(BasePermission):
+    message = 'Owner or Shop Manager privileges are required for this action.'
+
+    def has_permission(self, request, view):
+        return is_manager_or_admin(request.user)
+
+
+class IsGoodsReceiverOrAbove(BasePermission):
+    message = 'Goods Receiver, Manager, or Owner privileges are required.'
+
+    def has_permission(self, request, view):
+        return is_goods_receiver_or_above(request.user)
+
+
 class IsAdminOrReadOnly(BasePermission):
-    message = 'Only administrators can modify this resource.'
+    message = 'Only owners/administrators can modify this resource.'
 
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:
