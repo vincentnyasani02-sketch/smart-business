@@ -1,0 +1,40 @@
+databases:
+  - name: smartstock-db
+    plan: free
+    databaseName: smartstock
+    user: smartstock
+
+services:
+  - type: web
+    name: smartstock-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: "./build.sh"
+    startCommand: "gunicorn config.wsgi:application"
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: smartstock-db
+          property: connectionString
+      - key: ALLOWED_HOSTS
+        value: ".onrender.com"
+      - key: CORS_ALLOWED_ORIGINS
+        value: "https://smartstock-web.onrender.com"
+      - key: CSRF_TRUSTED_ORIGINS
+        value: "https://smartstock-api.onrender.com,https://smartstock-web.onrender.com"
+      - key: DARAJA_ENV
+        value: "sandbox"
+
+  - type: web
+    name: smartstock-web
+    runtime: static
+    buildCommand: "npm install && npm run build"
+    staticPublishPath: ./build
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: "https://smartstock-api.onrender.com/api"

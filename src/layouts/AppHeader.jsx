@@ -78,6 +78,8 @@ const AppHeader = () => {
 
   const dispatch = useDispatch()
   const sidebarShow = useSelector((state) => state.sidebarShow)
+  const user = useSelector((state) => state.user)
+  const isAdmin = user?.role === 'ADMIN' || user?.is_staff
 
   useEffect(() => {
     const handleScroll = () => {
@@ -91,6 +93,7 @@ const AppHeader = () => {
 
   const searchResults = navigation.filter((item) => {
     if (!item.to || typeof item.name !== 'string') return false
+    if (item.adminOnly && !isAdmin) return false
     return item.name.toLowerCase().includes(searchQuery.toLowerCase())
   })
 
@@ -150,24 +153,26 @@ const AppHeader = () => {
             </CListGroup>
           </CModalBody>
         </CModal>
-        <CHeaderNav className="ms-auto">
-          <CNavItem>
-            <CNavLink as="button" type="button" onClick={() => navigate('/payments')} aria-label="Payments">
-              <CIcon icon={cilBell} size="lg" />
-            </CNavLink>
-          </CNavItem>
-          <CNavItem>
-            <CNavLink as="button" type="button" onClick={() => navigate('/sales')} aria-label="Sales">
-              <CIcon icon={cilList} size="lg" />
-            </CNavLink>
-          </CNavItem>
-          <CNavItem>
-            <CNavLink as="button" type="button" onClick={() => navigate('/customers')} aria-label="Customers">
-              <CIcon icon={cilEnvelopeOpen} size="lg" />
-            </CNavLink>
-          </CNavItem>
-        </CHeaderNav>
-        <CHeaderNav>
+        {isAdmin && (
+          <CHeaderNav className="ms-auto">
+            <CNavItem>
+              <CNavLink as="button" type="button" onClick={() => navigate('/notifications')} aria-label="Notifications">
+                <CIcon icon={cilBell} size="lg" />
+              </CNavLink>
+            </CNavItem>
+            <CNavItem>
+              <CNavLink as="button" type="button" onClick={() => navigate('/sales')} aria-label="Sales">
+                <CIcon icon={cilList} size="lg" />
+              </CNavLink>
+            </CNavItem>
+            <CNavItem>
+              <CNavLink as="button" type="button" onClick={() => navigate('/customers')} aria-label="Customers">
+                <CIcon icon={cilEnvelopeOpen} size="lg" />
+              </CNavLink>
+            </CNavItem>
+          </CHeaderNav>
+        )}
+        <CHeaderNav className={isAdmin ? '' : 'ms-auto'}>
           <li className="nav-item py-1">
             <div className="vr h-100 mx-2 text-body text-opacity-75"></div>
           </li>

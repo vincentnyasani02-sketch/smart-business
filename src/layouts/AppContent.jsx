@@ -19,6 +19,7 @@
  */
 
 import React, { Suspense } from 'react'
+import { useSelector } from 'react-redux'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { CContainer, CSpinner } from '@coreui/react'
 
@@ -36,23 +37,41 @@ import { routes } from '../app/routes'
  *
  * @returns {React.ReactElement} Content container with routed views
  */
+const getDefaultRoute = (role) => {
+  if (role === 'ADMIN' || role === 'MANAGER') return '/dashboard'
+  if (role === 'GOODS_RECEIVER') return '/suppliers'
+  return '/pos'
+}
+
 const AppContent = () => {
+  const user = useSelector((state) => state.user)
+  const role = user?.is_staff ? 'ADMIN' : user?.role || 'CASHIER'
+  const defaultRoute = getDefaultRoute(role)
+
   return (
     <CContainer className="px-4" lg>
       <Suspense fallback={<CSpinner color="primary" />}>
         <Routes>
-          {routes.map((route, index) =>
-            route.element ? (
+          {routes.map((route, index) => {
+            if (!route.element) return null
+            const element =
+              route.roles && !route.roles.includes(role) ? (
+                <Navigate to={defaultRoute} replace />
+              ) : (
+                <route.element />
+              )
+            return (
               <Route
                 key={index}
                 path={route.path}
                 exact={route.exact}
                 name={route.name}
-                element={<route.element />}
+                element={element}
               />
-            ) : null,
-          )}
-          <Route path="/" element={<Navigate to="dashboard" replace />} />
+            )
+          })}
+          <Route path="/" element={<Navigate to={defaultRoute} replace />} />
+          <Route path="*" element={<Navigate to={defaultRoute} replace />} />
         </Routes>
       </Suspense>
     </CContainer>

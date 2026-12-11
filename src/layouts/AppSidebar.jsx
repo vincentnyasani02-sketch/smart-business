@@ -17,9 +17,9 @@ const AppSidebar = () => {
   const unfoldable = useSelector((state) => state.sidebarUnfoldable)
   const sidebarShow = useSelector((state) => state.sidebarShow)
   const user = useSelector((state) => state.user)
-  const isAdmin = user?.role === 'ADMIN' || user?.is_staff
+  const role = user?.is_staff ? 'ADMIN' : user?.role || 'CASHIER'
 
-  const visibleNav = navigation.filter((item) => !item.adminOnly || isAdmin)
+  const visibleNav = navigation.filter((item) => !item.roles || item.roles.includes(role))
 
   return (
     <CSidebar
@@ -33,15 +33,16 @@ const AppSidebar = () => {
       }}
     >
       <CSidebarHeader className="border-bottom">
-        <CSidebarBrand to="/dashboard" className="text-decoration-none">
-          <div className="d-flex flex-column lh-sm">
-            <span className="fw-bold fs-5 text-white">SmartStock POS</span>
-            {!unfoldable && (
+        <CSidebarBrand to="/dashboard" className="text-decoration-none d-flex align-items-center gap-2">
+          <span className="ss-brand-badge">S</span>
+          {!unfoldable && (
+            <div className="d-flex flex-column lh-sm">
+              <span className="fw-bold fs-5 text-white">SmartStock POS</span>
               <small className="text-body-secondary" style={{ fontSize: '0.68rem' }}>
                 Smart Business. Smarter Inventory.
               </small>
-            )}
-          </div>
+            </div>
+          )}
         </CSidebarBrand>
         <CCloseButton
           className="d-lg-none"

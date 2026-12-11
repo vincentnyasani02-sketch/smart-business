@@ -1,15 +1,28 @@
 import axios from 'axios'
 
-const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api'
+const baseURL = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const api = axios.create({
   baseURL,
   headers: { 'Content-Type': 'application/json' },
 })
 
+const PUBLIC_AUTH_PATHS = [
+  '/accounts/login/',
+  '/accounts/verify-otp/',
+  '/accounts/resend-otp/',
+  '/accounts/register/',
+  '/accounts/password-reset/',
+  '/accounts/token/refresh/',
+]
+
+const isPublicAuthUrl = (url = '') => PUBLIC_AUTH_PATHS.some((path) => url.includes(path))
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('smartstock_access')
-  if (token) config.headers.Authorization = `Bearer ${token}`
+  if (token && !isPublicAuthUrl(config.url)) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
   return config
 })
 
@@ -31,8 +44,7 @@ api.interceptors.response.use(
     if (
       error?.response?.status === 401 &&
       !originalRequest._retry &&
-      !originalRequest.url?.includes('/accounts/login/') &&
-      !originalRequest.url?.includes('/accounts/token/refresh/')
+      !isPublicAuthUrl(originalRequest.url)
     ) {
       const refresh = localStorage.getItem('smartstock_refresh')
       if (!refresh) {

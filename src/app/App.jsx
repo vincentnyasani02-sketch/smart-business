@@ -62,6 +62,8 @@ const Page500 = React.lazy(() => import('../views/error-pages/page500/Page500'))
 const App = () => {
   const { isColorModeSet, setColorMode } = useColorModes('smartstock-theme')
   const storedTheme = useSelector((state) => state.theme)
+  const currentUser = useSelector((state) => state.user)
+  const hasToken = Boolean(localStorage.getItem('smartstock_access')) || Boolean(currentUser)
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.href.split('?')[1])
@@ -94,7 +96,7 @@ const App = () => {
             path="*"
             name="Home"
             element={
-              localStorage.getItem('smartstock_access') ? (
+              hasToken ? (
                 <AppLayout />
               ) : (
                 <Navigate to="/authentication/login" replace />

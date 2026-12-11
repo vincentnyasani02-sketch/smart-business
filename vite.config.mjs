@@ -28,8 +28,16 @@ export default defineConfig(() => {
     },
     server: {
       port: 3000,
+      allowedHosts: true,
       proxy: {
-        // https://vitejs.dev/config/server-options.html
+        '/api': {
+          target: 'http://127.0.0.1:8000',
+          changeOrigin: true,
+        },
+        '/admin': {
+          target: 'http://127.0.0.1:8000',
+          changeOrigin: true,
+        },
       },
     },
   }

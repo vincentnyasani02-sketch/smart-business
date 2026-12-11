@@ -29,7 +29,7 @@ export const AppSidebarNav = ({ items }) => {
   }
 
   const navItem = (item, index, indent = false) => {
-    const { component, name, badge, icon, ...rest } = item
+    const { component, name, badge, icon, adminOnly, roles, ...rest } = item
     const Component = component
     return (
       <Component as="div" key={index}>
