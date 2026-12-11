@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 from rest_framework import filters, status, viewsets
@@ -7,7 +7,15 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from accounts.permissions import IsAdminOrReadOnly, IsAdminRole, record_audit
+from accounts.permissions import (
+    IsAdminOrReadOnly,
+    IsAdminRole,
+    IsGoodsReceiverOrAbove,
+    IsOwnerOrManager,
+    get_user_shop_id,
+    is_admin_user,
+    record_audit,
+)
 from .models import Category, Product, PurchaseOrder, StockMovement, Supplier
 from .serializers import (
     CategorySerializer,
@@ -46,7 +54,7 @@ class CategoryViewSet(viewsets.ModelViewSet):
 
 
 class ProductViewSet(viewsets.ModelViewSet):
-    queryset = Product.objects.select_related('category', 'supplier').filter(is_active=True)
+    queryset = Product.objects.select_related('category', 'supplier', 'shop').filter(is_active=True)
     serializer_class = ProductSerializer
     permission_classes = [IsAdminOrReadOnly]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -55,6 +63,15 @@ class ProductViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        if not is_admin_user(self.request.user):
+            shop_id = get_user_shop_id(self.request.user)
+            if shop_id:
+                qs = qs.filter(Q(shop_id=shop_id) | Q(shop__isnull=True))
+        elif not self.request.user.is_superuser:
+            qs = qs.filter(Q(shop__owner=self.request.user) | Q(shop__isnull=True))
+            shop_id = self.request.query_params.get('shop')
+            if shop_id:
+                qs = qs.filter(shop_id=shop_id)
         category_id = self.request.query_params.get('category')
         if category_id:
             qs = qs.filter(category_id=category_id)
@@ -141,11 +158,23 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class PurchaseOrderViewSet(viewsets.ModelViewSet):
-    queryset = PurchaseOrder.objects.select_related('supplier', 'created_by').prefetch_related('items__product').all()
+    queryset = PurchaseOrder.objects.select_related('supplier', 'shop', 'created_by').prefetch_related('items__product').all()
     serializer_class = PurchaseOrderSerializer
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsGoodsReceiverOrAbove]
 
-    @action(detail=True, methods=['post'], permission_classes=[IsAdminRole])
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.request.user.is_superuser:
+            shop_id = self.request.query_params.get('shop')
+            return qs.filter(shop_id=shop_id) if shop_id else qs
+        if is_admin_user(self.request.user):
+            qs = qs.filter(Q(shop__owner=self.request.user) | Q(shop__isnull=True))
+            shop_id = self.request.query_params.get('shop')
+            return qs.filter(shop_id=shop_id) if shop_id else qs
+        shop_id = get_user_shop_id(self.request.user)
+        return qs.filter(shop_id=shop_id) if shop_id else qs
+
+    @action(detail=True, methods=['post'], permission_classes=[IsGoodsReceiverOrAbove])
     @transaction.atomic
     def receive(self, request, pk=None):
         po = PurchaseOrder.objects.select_for_update().get(pk=pk)

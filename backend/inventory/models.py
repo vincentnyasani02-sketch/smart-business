@@ -32,6 +32,7 @@ class Category(models.Model):
 class Product(models.Model):
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name='products')
     supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name='products', null=True, blank=True)
+    shop = models.ForeignKey('accounts.Shop', on_delete=models.SET_NULL, null=True, blank=True, related_name='products')
     name = models.CharField(max_length=200)
     sku = models.CharField(max_length=50, unique=True)
     barcode = models.CharField(max_length=100, blank=True, db_index=True)
@@ -91,6 +92,7 @@ class PurchaseOrder(models.Model):
 
     po_number = models.CharField(max_length=30, unique=True, editable=False)
     supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name='purchase_orders')
+    shop = models.ForeignKey('accounts.Shop', on_delete=models.SET_NULL, null=True, blank=True, related_name='purchase_orders')
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

@@ -104,11 +104,19 @@ const Settings = () => {
                     <CFormLabel>Address</CFormLabel>
                     <CFormInput value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
                   </CCol>
-                  <CCol md={3}>
+                  <CCol md={4}>
                     <CFormLabel>KRA PIN</CFormLabel>
                     <CFormInput value={form.kra_pin || ''} onChange={(e) => setForm({ ...form, kra_pin: e.target.value })} />
                   </CCol>
-                  <CCol md={3}>
+                  <CCol md={4}>
+                    <CFormLabel>eTIMS CU Serial</CFormLabel>
+                    <CFormInput value={form.etims_cu_serial || ''} onChange={(e) => setForm({ ...form, etims_cu_serial: e.target.value })} />
+                  </CCol>
+                  <CCol md={4}>
+                    <CFormLabel>VAT Rate (%)</CFormLabel>
+                    <CFormInput type="number" step="0.01" min="0" value={form.vat_rate ?? 16} onChange={(e) => setForm({ ...form, vat_rate: e.target.value })} />
+                  </CCol>
+                  <CCol md={4}>
                     <CFormLabel>Currency</CFormLabel>
                     <CFormInput value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} />
                   </CCol>
@@ -116,9 +124,13 @@ const Settings = () => {
                     <CFormLabel>Default Low Stock</CFormLabel>
                     <CFormInput type="number" min="1" value={form.low_stock_threshold} onChange={(e) => setForm({ ...form, low_stock_threshold: Number(e.target.value) })} />
                   </CCol>
-                  <CCol md={8}>
+                  <CCol md={4}>
                     <CFormLabel>Receipt Footer</CFormLabel>
                     <CFormInput value={form.receipt_footer} onChange={(e) => setForm({ ...form, receipt_footer: e.target.value })} />
+                  </CCol>
+                  <CCol xs={12}>
+                    <CFormLabel>Returns &amp; Refund Contact</CFormLabel>
+                    <CFormInput value={form.refund_contact || ''} onChange={(e) => setForm({ ...form, refund_contact: e.target.value })} />
                   </CCol>
                   <CCol xs={12}>
                     <CButton color="primary" type="submit" disabled={saving}>

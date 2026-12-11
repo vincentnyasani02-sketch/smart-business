@@ -31,6 +31,7 @@ import api, { getApiError } from '../../services/api'
 const Suppliers = () => {
   const user = useSelector((state) => state.user)
   const isAdmin = user?.role === 'ADMIN' || user?.is_staff
+  const canReceive = isAdmin || user?.role === 'MANAGER' || user?.role === 'GOODS_RECEIVER'
 
   const [suppliers, setSuppliers] = useState([])
   const [purchaseOrders, setPurchaseOrders] = useState([])
@@ -201,7 +202,7 @@ const Suppliers = () => {
                           </CBadge>
                         </CTableDataCell>
                         <CTableDataCell className="text-end">
-                          {isAdmin && po.status !== 'received' && po.status !== 'cancelled' && (
+                          {canReceive && po.status !== 'received' && po.status !== 'cancelled' && (
                             <CButton size="sm" color="success" variant="outline" onClick={() => receivePo(po)}>
                               Receive Delivery
                             </CButton>

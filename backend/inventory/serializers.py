@@ -55,6 +55,7 @@ class PurchaseOrderItemSerializer(serializers.ModelSerializer):
 class PurchaseOrderSerializer(serializers.ModelSerializer):
     items = PurchaseOrderItemSerializer(many=True)
     supplier_name = serializers.CharField(source='supplier.name', read_only=True)
+    shop_name = serializers.CharField(source='shop.name', read_only=True, default='')
     created_by_name = serializers.CharField(source='created_by.username', read_only=True, default='')
 
     class Meta:
@@ -64,6 +65,8 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
             'po_number',
             'supplier',
             'supplier_name',
+            'shop',
+            'shop_name',
             'created_by',
             'created_by_name',
             'status',
@@ -104,6 +107,7 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
 class ProductSerializer(serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     category_name = serializers.CharField(source='category.name', read_only=True)
+    shop_name = serializers.CharField(source='shop.name', read_only=True, default='')
     is_low_stock = serializers.BooleanField(read_only=True)
 
     class Meta:
@@ -113,6 +117,8 @@ class ProductSerializer(serializers.ModelSerializer):
             'category',
             'category_name',
             'supplier',
+            'shop',
+            'shop_name',
             'name',
             'sku',
             'barcode',

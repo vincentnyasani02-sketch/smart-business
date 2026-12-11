@@ -11,6 +11,8 @@ import {
   CForm,
   CFormInput,
   CFormLabel,
+  CFormSelect,
+  CFormTextarea,
   CRow,
   CSpinner,
   CTable,
@@ -25,25 +27,37 @@ import api, { getApiError } from '../../services/api'
 const Notifications = () => {
   const user = useSelector((state) => state.user)
   const isAdmin = user?.role === 'ADMIN' || user?.is_staff
+  const isManagerOrAdmin = isAdmin || user?.role === 'MANAGER'
 
   const [notifications, setNotifications] = useState([])
+  const [employees, setEmployees] = useState([])
+  const [shops, setShops] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [waPhone, setWaPhone] = useState('')
   const [waMessage, setWaMessage] = useState('')
+  const [emailForm, setEmailForm] = useState({ employee_id: '', shop_id: '', subject: '', message: '' })
 
   const loadNotifications = useCallback(async () => {
     setLoading(true)
     try {
       const { data } = await api.get('/accounts/notifications/')
       setNotifications(Array.isArray(data) ? data : data.results || [])
+      if (isManagerOrAdmin) {
+        const [empRes, shopRes] = await Promise.all([
+          api.get('/accounts/users/'),
+          api.get('/accounts/shops/'),
+        ])
+        setEmployees(Array.isArray(empRes.data) ? empRes.data : empRes.data.results || [])
+        setShops(Array.isArray(shopRes.data) ? shopRes.data : shopRes.data.results || [])
+      }
     } catch (err) {
       setError(getApiError(err))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [isManagerOrAdmin])
 
   useEffect(() => {
     loadNotifications()
@@ -74,6 +88,26 @@ const Notifications = () => {
       } else {
         setError('WhatsApp delivery failed.')
       }
+    } catch (err) {
+      setError(getApiError(err))
+    }
+  }
+
+  const sendEmployeeEmail = async (e) => {
+    e.preventDefault()
+    setError('')
+    setNotice('')
+    try {
+      const payload = {
+        subject: emailForm.subject,
+        message: emailForm.message,
+      }
+      if (emailForm.employee_id) payload.employee_id = Number(emailForm.employee_id)
+      if (emailForm.shop_id) payload.shop_id = Number(emailForm.shop_id)
+      const { data } = await api.post('/accounts/notifications/email-employees/', payload)
+      setNotice(data.detail || 'Email notification dispatched.')
+      setEmailForm({ employee_id: '', shop_id: '', subject: '', message: '' })
+      loadNotifications()
     } catch (err) {
       setError(getApiError(err))
     }
@@ -136,24 +170,63 @@ const Notifications = () => {
           </CCard>
         </CCol>
 
-        {isAdmin && (
-          <CCol lg={4}>
+        {isManagerOrAdmin && (
+          <CCol lg={4} className="d-flex flex-column gap-4">
             <CCard>
-              <CCardHeader className="fw-semibold">WhatsApp Business Alert</CCardHeader>
+              <CCardHeader className="fw-semibold">Dispatch Email to Employees</CCardHeader>
               <CCardBody>
-                <CForm onSubmit={sendWhatsApp} className="d-flex flex-column gap-3">
+                <CForm onSubmit={sendEmployeeEmail} className="d-flex flex-column gap-3">
                   <div>
-                    <CFormLabel>Recipient Phone (2547...)</CFormLabel>
-                    <CFormInput required placeholder="254712345678" value={waPhone} onChange={(e) => setWaPhone(e.target.value)} />
+                    <CFormLabel>Target Employee</CFormLabel>
+                    <CFormSelect value={emailForm.employee_id} onChange={(e) => setEmailForm({ ...emailForm, employee_id: e.target.value })}>
+                      <option value="">All Employees</option>
+                      {employees.map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.username} ({emp.role}{emp.email ? ` — ${emp.email}` : ''})
+                        </option>
+                      ))}
+                    </CFormSelect>
+                  </div>
+                  {isAdmin && !emailForm.employee_id && shops.length > 0 && (
+                    <div>
+                      <CFormLabel>Filter by Shop (optional)</CFormLabel>
+                      <CFormSelect value={emailForm.shop_id} onChange={(e) => setEmailForm({ ...emailForm, shop_id: e.target.value })}>
+                        <option value="">All Shops</option>
+                        {shops.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
+                      </CFormSelect>
+                    </div>
+                  )}
+                  <div>
+                    <CFormLabel>Subject</CFormLabel>
+                    <CFormInput required placeholder="Shift update / Announcement" value={emailForm.subject} onChange={(e) => setEmailForm({ ...emailForm, subject: e.target.value })} />
                   </div>
                   <div>
                     <CFormLabel>Message</CFormLabel>
-                    <CFormInput required placeholder="Low stock alert..." value={waMessage} onChange={(e) => setWaMessage(e.target.value)} />
+                    <CFormTextarea rows={3} required placeholder="Write message to employee(s)..." value={emailForm.message} onChange={(e) => setEmailForm({ ...emailForm, message: e.target.value })} />
                   </div>
-                  <CButton color="success" type="submit">Send WhatsApp Alert</CButton>
+                  <CButton color="primary" type="submit">Send Email Notification</CButton>
                 </CForm>
               </CCardBody>
             </CCard>
+
+            {isAdmin && (
+              <CCard>
+                <CCardHeader className="fw-semibold">WhatsApp Business Alert</CCardHeader>
+                <CCardBody>
+                  <CForm onSubmit={sendWhatsApp} className="d-flex flex-column gap-3">
+                    <div>
+                      <CFormLabel>Recipient Phone (2547...)</CFormLabel>
+                      <CFormInput required placeholder="254712345678" value={waPhone} onChange={(e) => setWaPhone(e.target.value)} />
+                    </div>
+                    <div>
+                      <CFormLabel>Message</CFormLabel>
+                      <CFormInput required placeholder="Low stock alert..." value={waMessage} onChange={(e) => setWaMessage(e.target.value)} />
+                    </div>
+                    <CButton color="success" type="submit">Send WhatsApp Alert</CButton>
+                  </CForm>
+                </CCardBody>
+              </CCard>
+            )}
           </CCol>
         )}
       </CRow>
